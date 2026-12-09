@@ -4,7 +4,7 @@ from pathlib import Path
 import os
 
 
-class CorruptNotesFile(Exception):
+class CorruptNoteFile(Exception):
     pass
 
 def load_note(path) -> list[Note]:
