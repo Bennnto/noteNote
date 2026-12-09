@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QPushButton, QMessageBox)
 from PySide6 import QtGui
 from PySide6.QtCore import QTimer
-from note import Note, data_file
+from note import Note, data_file, now
 from storage import load_note, save_note, CorruptNotesFile
 
 
@@ -27,12 +27,21 @@ class NoteApp(QMainWindow):
             self.notes = []
             QMessageBox.warning(self, "Note file damaged",
                                 f"Couldn't read your notes.\nThe damaged file was moved to:\n{e}")
+        self.notes.sort(key=lambda n : n.updated, reverse=True)
         self.new_button = QPushButton("New")
         self.new_button.clicked.connect(self.new_note)
         self.saved_button = QPushButton("Save")
         self.saved_button.clicked.connect(self.saved_note)
         self.delete_button = QPushButton("Delete")
         self.delete_button.clicked.connect(self.delete_note)
+        self.new_button.setShortcut(QtGui.QKeySequence.New)
+        self.saved_button.setShortcut(QtGui.QKeySequence.Save)
+        self.delete_button.setShortcut("Ctrl+Backspace")
+        self.search_box = QLineEdit(placeholderText="Search...")
+        self.search_box.setClearButtonEnabled(True)
+        self.search_box.textChanged.connect(self.filter_note)
+        find_shortcut = QtGui.QShortcut(QtGui.QKeySequence.Find, self)
+        find_shortcut.activated.connect(self.search_box.setFocus)
         self.edit_title =QLineEdit(placeholderText="Title")
         self.edit_title.textEdited.connect(lambda text:self.current_row >= 0 and self.sidebar.item(self.current_row).setText(text or "Untitled"))
         self.edit_title.textEdited.connect(self._schedule_autosave)
@@ -43,11 +52,17 @@ class NoteApp(QMainWindow):
         top_layout.addWidget(self.edit_title)
         top_layout.addWidget(self.saved_button)
         top_layout.addWidget(self.new_button)
+        top_layout.addWidget(self.delete_button)
+        left_column = QWidget()
+        left_layout = QVBoxLayout(left_column)
         splitter = QSplitter()
         self.sidebar = QListWidget()
         for note in self.notes:
             self.sidebar.addItem(note.title)
-        splitter.addWidget(self.sidebar)
+        left_layout.addWidget(self.search_box)
+        left_layout.addWidget(self.sidebar)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        splitter.addWidget(left_column)
         splitter.addWidget(self.edit_content)
         container = QWidget()
         v_Layout = QVBoxLayout(container)
@@ -73,6 +88,14 @@ class NoteApp(QMainWindow):
         self.edit_content.setPlainText(note.content)
         self._set_editor_enabled(True)
 
+    def filter_note(self, text):
+        query = text.strip().casefold()
+        self._commit_editor()
+        for row, note in enumerate(self.notes):
+            matches = query == "" or query in note.title.casefold() or note.content.casefold()
+            self.sidebar.item(row).setHidden(not matches)
+        if self.current_row >= 0 and self.sidebar.item(self.current_row).isHidden():
+            self.sidebar.setCurrentRow(-1)
 
     def closeEvent(self, event):
         self.saved_note()
@@ -83,10 +106,14 @@ class NoteApp(QMainWindow):
         save_note(self.file, self.notes)
 
     def new_note(self):
+        self.search_box.clear()
+        self._commit_editor()
+        self.current_row = -1
         new_note = Note("Untitled", "")
+        self.notes.insert(0, new_note)
+        self.sidebar.insertItem(0, new_note.title)
         self.notes.append(new_note)
-        self.sidebar.addItem(new_note.title)
-        self.sidebar.setCurrentRow(len(self.notes)-1)
+        self.sidebar.setCurrentRow(0)
         self.edit_title.setFocus()
         self.edit_title.selectAll()
 
@@ -106,8 +133,12 @@ class NoteApp(QMainWindow):
         if not (0 <= row < len(self.notes)):
             return
         note = self.notes[row]
-        note.title = self.edit_title.text().strip() or "Untitled"
-        note.content = self.edit_content.toPlainText()
+        new_title = self.edit_title.text().strip() or "Untitled"
+        new_content = self.edit_content.toPlainText()
+        if new_title != note.title or new_content != note.content:
+            note.title = new_title
+            note.content = new_content
+            note.updated = now()
         self.sidebar.item(row).setText(note.title)
 
     def _set_editor_enabled(self, enabled: bool):

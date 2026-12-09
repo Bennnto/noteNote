@@ -1,7 +1,10 @@
-import uuid
 from pathlib import Path
 from PySide6.QtCore import QStandardPaths
+import uuid
+from datetime import datetime
 
+def now():
+    return datetime.now().isoformat(timespec="seconds")
 
 def data_file() -> Path:
     folder = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
@@ -9,18 +12,19 @@ def data_file() -> Path:
     return folder / "notes.json"
 
 class Note:
-    def __init__(self, title, content, id=None):
+    def __init__(self, title, content, id=None, created=None, updated=None) :
+        self.id = id or uuid.uuid4().hex
         self.title = title
         self.content = content
-        self.id = id or uuid.uuid4().hex   # new notes get a fresh unique ID
+        self.created = created or now()
+        self.updated = updated or self.created
 
     def __repr__(self):
-        return f"Note({self.id[:8]}, {self.title!r})"
+        return f"Note Title: {self.title}"
 
-    def to_dict(self) -> dict:
-        return {"id": self.id, "title": self.title, "content": self.content}
+    def to_dict(self)->dict:
+        return {"id": self.id, "title":self.title, "content":self.content, "created":self.created, "updated":self.updated}
 
     @classmethod
     def from_dict(cls, d):
-        # Old files have no "id": d.get returns None, so __init__ creates one.
-        return cls(d["title"], d["content"], d.get("id"))
+        return cls(d["title"], d["content"], d.get("id"), d.get("created"), d.get("updated"))
