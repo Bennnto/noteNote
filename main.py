@@ -1,10 +1,11 @@
+from operator import itemgetter
 import sys
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QTextEdit, QWidget,
     QListWidget, QHBoxLayout, QVBoxLayout, QSplitter, QLineEdit,
-    QPushButton, QMessageBox)
+    QPushButton, QMessageBox, QListWidgetItem)
+from PySide6.QtCore import QTimer, Qt
 from PySide6 import QtGui
-from PySide6.QtCore import QTimer
 from note import Note, data_file, now
 from storage import load_note, save_note, CorruptNotesFile
 
@@ -14,7 +15,7 @@ class NoteApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self.file = data_file()
-        self.current_row = -1
+        self.current_id = None
         self.setWindowTitle("Note")
         self.resize(800, 600)
         self.autosave_timer = QTimer()
@@ -43,7 +44,7 @@ class NoteApp(QMainWindow):
         find_shortcut = QtGui.QShortcut(QtGui.QKeySequence.Find, self)
         find_shortcut.activated.connect(self.search_box.setFocus)
         self.edit_title =QLineEdit(placeholderText="Title")
-        self.edit_title.textEdited.connect(lambda text:self.current_row >= 0 and self.sidebar.item(self.current_row).setText(text or "Untitled"))
+        self.edit_title.textEdited.connect(self._on_title_edited)
         self.edit_title.textEdited.connect(self._schedule_autosave)
         self.edit_content = QTextEdit(placeholderText="Content")
         self.edit_content.textChanged.connect(self._schedule_autosave)
@@ -58,7 +59,9 @@ class NoteApp(QMainWindow):
         splitter = QSplitter()
         self.sidebar = QListWidget()
         for note in self.notes:
-            self.sidebar.addItem(note.title)
+            item = QListWidgetItem(note.title)
+            item.setData(Qt.UserRole, note.id)
+            self.sidebar.addItem(item)
         left_layout.addWidget(self.search_box)
         left_layout.addWidget(self.sidebar)
         left_layout.setContentsMargins(0, 0, 0, 0)
@@ -70,20 +73,20 @@ class NoteApp(QMainWindow):
         v_Layout.addWidget(splitter, 5)
         self.setCentralWidget(container)
         self.sidebar.currentRowChanged.connect(self.on_note_selected)
-        self._set_editor_enabled(False)   # must come after the widgets are created
-
-
+        self._set_editor_enabled(False)   # must come after the widgets are create
 
 
     def on_note_selected(self, row):
         self._commit_editor()
-        self.current_row = row
         if row == -1:
+            self.current_id = None
             self.edit_title.clear()
             self.edit_content.clear()
             self._set_editor_enabled(False)
             return
-        note = self.notes[row]
+        note_id = self.sidebar.item(row).data(Qt.UserRole)
+        note = self._note_by_id(note_id)
+        self.current_id = note.id
         self.edit_title.setText(note.title)
         self.edit_content.setPlainText(note.content)
         self._set_editor_enabled(True)
@@ -91,10 +94,13 @@ class NoteApp(QMainWindow):
     def filter_note(self, text):
         query = text.strip().casefold()
         self._commit_editor()
-        for row, note in enumerate(self.notes):
-            matches = query == "" or query in note.title.casefold() or note.content.casefold()
-            self.sidebar.item(row).setHidden(not matches)
-        if self.current_row >= 0 and self.sidebar.item(self.current_row).isHidden():
+        for row in range(self.sidebar.count()):
+            item =self.sidebar.item(row)
+            note = self._note_by_id(item.data(Qt.UserRole))
+            matches = query == "" or query in note.title.casefold() or query in note.content.casefold()
+            item.setHidden(not matches)
+        item = self._item_by_id(self.current_id)
+        if item is not None and item.isHidden():
             self.sidebar.setCurrentRow(-1)
 
     def closeEvent(self, event):
@@ -102,44 +108,45 @@ class NoteApp(QMainWindow):
         event.accept()
 
     def saved_note(self):
+        self.autosave_timer.stop()
         self._commit_editor()
         save_note(self.file, self.notes)
+        self._refresh_sidebar()
 
     def new_note(self):
         self.search_box.clear()
-        self._commit_editor()
-        self.current_row = -1
-        new_note = Note("Untitled", "")
-        self.notes.insert(0, new_note)
-        self.sidebar.insertItem(0, new_note.title)
-        self.notes.append(new_note)
-        self.sidebar.setCurrentRow(0)
+        note = Note("Untitled", "")
+        self.notes.append(note)
+        self._refresh_sidebar()
+        self.sidebar.setCurrentItem(self._item_by_id(note.id))
         self.edit_title.setFocus()
         self.edit_title.selectAll()
 
     def delete_note(self):
-        row = self.current_row
-        if row < 0:
+        note = self._note_by_id(self.current_id)
+        if note is not None :
             return
-        if QMessageBox.question(self, "Delete note", f"Delete '{self.notes[row].title}?") != QMessageBox.Yes:
+        if QMessageBox.question(self, "Delete note", f"Delete '{note.title}' ?") != QMessageBox.Yes:
             return
-        self.current_row = -1
-        del self.notes[row]
-        self.sidebar.takeItem(row)
+        self.notes.remove(note)
+        self.current_id = None
         save_note(self.file, self.notes)
+        self._refresh_sidebar()
+        self.on_note_selected(-1)
 
     def _commit_editor(self):
-        row = self.current_row
-        if not (0 <= row < len(self.notes)):
+        note = self._note_by_id(self.current_id)
+        if note is None:
             return
-        note = self.notes[row]
         new_title = self.edit_title.text().strip() or "Untitled"
         new_content = self.edit_content.toPlainText()
         if new_title != note.title or new_content != note.content:
             note.title = new_title
             note.content = new_content
             note.updated = now()
-        self.sidebar.item(row).setText(note.title)
+        item = self._item_by_id(note.id)
+        if item is not None :
+            item.setText(note.title)
 
     def _set_editor_enabled(self, enabled: bool):
         self.edit_title.setEnabled(enabled)
@@ -148,7 +155,37 @@ class NoteApp(QMainWindow):
     def _schedule_autosave(self):
         self.autosave_timer.start()
 
+    def _note_by_id(self, id):
+        for note in self.notes:
+            if id == note.id:
+                return note
+        return None
 
+    def _item_by_id(self, id):
+        for i in range(self.sidebar.count()):
+            item = self.sidebar.item(i)
+            if item.data(Qt.UserRole) == id:
+                return item
+
+    def _on_title_edited(self, text):
+        item = self._item_by_id(self.current_id)
+        if item is not None:
+            item.setText(text.strip() or "Untitled")
+
+    def _refresh_sidebar(self):
+        self._commit_editor()
+        self.notes.sort(key=lambda n: n.updated, reverse=True)
+        self.sidebar.blockSignals(True)
+        self.sidebar.clear()
+        for note in self.notes:
+            item = QListWidgetItem(note.title)
+            item.setData(Qt.UserRole, note.id)
+            self.sidebar.addItem(item)
+        item = self._item_by_id(self.current_id)
+        if item is not None:
+            self.sidebar.setCurrentItem(item)
+        self.sidebar.blockSignals(False)
+        self.filter_note(self.search_box.text())
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

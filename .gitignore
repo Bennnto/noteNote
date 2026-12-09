@@ -2,5 +2,6 @@
 .env/
 __pycache__/
 note.json
-.tmp.json/
-.json/
+*.tmp.json/
+*.json
+*.jon.broken
