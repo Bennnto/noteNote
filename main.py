@@ -182,7 +182,6 @@ class NoteApp(QMainWindow):
         note = self._note_by_id(self.current_id)
         if note is None:
             return
-        note.title =self._display_title(note)
         new_title = self.edit_title.text().strip() or "Untitled"
         new_content = self.edit_content.toPlainText()
         if new_title != note.title or new_content != note.content:
@@ -191,7 +190,7 @@ class NoteApp(QMainWindow):
             note.updated = now()
         item = self._item_by_id(note.id)
         if item is not None :
-            item.setText(note.title)
+            item.setText(self._display_title(note))
 
     def _set_editor_enabled(self, enabled: bool):
         self.pin_action.setEnabled(enabled)
@@ -241,7 +240,7 @@ class NoteApp(QMainWindow):
             return
         note.pinned = not note.pinned
         self._update_pin_button(note)
-        self._refresh_sidebar()
+        self.saved_note()
 
     def _update_pin_button(self, note):
         self.pin_button.setText("Unpin" if note.pinned else "Pin")
