@@ -12,19 +12,20 @@ def data_file() -> Path:
     return folder / "notes.json"
 
 class Note:
-    def __init__(self, title, content, id=None, created=None, updated=None) :
+    def __init__(self, title, content, id=None, created=None, updated=None, pinned=False) :
         self.id = id or uuid.uuid4().hex
         self.title = title
         self.content = content
         self.created = created or now()
         self.updated = updated or self.created
+        self.pinned = pinned
 
     def __repr__(self):
         return f"Note Title: {self.title}"
 
     def to_dict(self)->dict:
-        return {"id": self.id, "title":self.title, "content":self.content, "created":self.created, "updated":self.updated}
+        return {"id": self.id, "title":self.title, "content":self.content, "created":self.created, "updated":self.updated, "pinned": self.pinned}
 
     @classmethod
     def from_dict(cls, d):
-        return cls(d["title"], d["content"], d.get("id"), d.get("created"), d.get("updated"))
+        return cls(d["title"], d["content"], d.get("id"), d.get("created"), d.get("updated"), d.get("pinned", False))

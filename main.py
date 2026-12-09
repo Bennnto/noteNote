@@ -1,4 +1,3 @@
-from operator import itemgetter
 import sys
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QTextEdit, QWidget,
@@ -18,7 +17,7 @@ class NoteApp(QMainWindow):
         self.current_id = None
         self.setWindowTitle("Note")
         self.resize(800, 600)
-        self.autosave_timer = QTimer()
+        self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(1000)
         self.autosave_timer.timeout.connect(self.saved_note)
@@ -35,8 +34,11 @@ class NoteApp(QMainWindow):
         self.saved_button.clicked.connect(self.saved_note)
         self.delete_button = QPushButton("Delete")
         self.delete_button.clicked.connect(self.delete_note)
+        self.pin_button = QPushButton("Pin")
+        self.pin_button.clicked.connect(self.toggle_pin)
         self.new_button.setShortcut(QtGui.QKeySequence.New)
         self.saved_button.setShortcut(QtGui.QKeySequence.Save)
+        self.pin_button.setShortcut("Ctrl+Shift+P")
         self.delete_button.setShortcut("Ctrl+Backspace")
         self.search_box = QLineEdit(placeholderText="Search...")
         self.search_box.setClearButtonEnabled(True)
@@ -50,6 +52,7 @@ class NoteApp(QMainWindow):
         self.edit_content.textChanged.connect(self._schedule_autosave)
         top_row = QWidget()
         top_layout = QHBoxLayout(top_row)
+        top_layout.addWidget(self.pin_button)
         top_layout.addWidget(self.edit_title)
         top_layout.addWidget(self.saved_button)
         top_layout.addWidget(self.new_button)
@@ -82,13 +85,16 @@ class NoteApp(QMainWindow):
             self.current_id = None
             self.edit_title.clear()
             self.edit_content.clear()
+            self.pin_button.setText("Pin")
             self._set_editor_enabled(False)
             return
         note_id = self.sidebar.item(row).data(Qt.UserRole)
         note = self._note_by_id(note_id)
+
         self.current_id = note.id
         self.edit_title.setText(note.title)
         self.edit_content.setPlainText(note.content)
+        self._update_pin_button(note)
         self._set_editor_enabled(True)
 
     def filter_note(self, text):
@@ -124,7 +130,7 @@ class NoteApp(QMainWindow):
 
     def delete_note(self):
         note = self._note_by_id(self.current_id)
-        if note is not None :
+        if note is None :
             return
         if QMessageBox.question(self, "Delete note", f"Delete '{note.title}' ?") != QMessageBox.Yes:
             return
@@ -174,7 +180,7 @@ class NoteApp(QMainWindow):
 
     def _refresh_sidebar(self):
         self._commit_editor()
-        self.notes.sort(key=lambda n: n.updated, reverse=True)
+        self.notes.sort(key=lambda n: (n.pinned, n.updated), reverse=True)
         self.sidebar.blockSignals(True)
         self.sidebar.clear()
         for note in self.notes:
@@ -186,6 +192,18 @@ class NoteApp(QMainWindow):
             self.sidebar.setCurrentItem(item)
         self.sidebar.blockSignals(False)
         self.filter_note(self.search_box.text())
+
+    def toggle_pin(self):
+        note = self._note_by_id(self.current_id)
+        if note is None:
+            return
+        note.pinned = not note.pinned
+        self._update_pin_button(note)
+        self.saved_note()
+        self._refresh_sidebar()
+
+    def _update_pin_button(self, note):
+        self.pin_button.setText("Unpin" if note.pinned else "Pin")
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
