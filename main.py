@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QTimer, Qt
 from PySide6 import QtGui
 from note import Note, data_file, now
-from storage import load_note, save_note, CorruptNotesFile
+from storage import load_note, save_note, CorruptNoteFile
 
 
 
@@ -24,7 +24,7 @@ class NoteApp(QMainWindow):
 
         try:
             self.notes = load_note(self.file)
-        except CorruptNotesFile as e:
+        except CorruptNoteFile as e:
             self.notes = []
             QMessageBox.warning(self, "Note file damaged",
                                 f"Couldn't read your notes.\nThe damaged file was moved to:\n{e}")
@@ -243,7 +243,9 @@ class NoteApp(QMainWindow):
         self.saved_note()
 
     def _update_pin_button(self, note):
-        self.pin_button.setText("Unpin" if note.pinned else "Pin")
+        text = "Unpin" if note.pinned else "Pin"
+        self.pin_button.setText(text)
+        self.pin_action.setText(text)
 
     def _display_title(self, note):
         return f"📌 {note.title}" if note.pinned else note.title

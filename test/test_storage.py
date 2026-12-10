@@ -33,3 +33,35 @@ def test_old_file_without_new_fields(tmp_path):
     first_id = note.id
     save_note(path, loaded)
     assert load_note(path)[0].id == first_id
+
+def test_missing_file(tmp_path):
+    loaded = load_note(tmp_path / "does_not_exist.json")
+    assert loaded == []
+
+def test_empty_file(tmp_path):
+    path = tmp_path / "empty.json"
+    path.write_text("")
+    loaded = load_note(path)
+    assert loaded == []
+
+
+def test_damaged_file(tmp_path):
+    old_path = tmp_path / "nota.json"
+    old_path.write_text("{oops")
+    with pytest.raises(CorruptNoteFile):
+        load_note(old_path)
+    new_path = Path(tmp_path / "nota.json.broken")
+    assert new_path.exists() == True
+    assert old_path.exists() == False
+    assert new_path.read_text() == "{oops"
+
+def test_pinned_title_has_no_pin_emoji(tmp_path):
+    notes = []
+    note1 = Note(title="Emoji", content="Smile Face", pinned=True)
+    notes.append(note1)
+    path = tmp_path / "notes.json"
+    save_note(path, notes)
+    loaded = load_note(path)
+    note = loaded[0]
+    assert note.title == "Emoji"
+    assert note.pinned == True

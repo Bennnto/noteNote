@@ -17,7 +17,7 @@ def load_note(path) -> list[Note]:
     except (json.JSONDecodeError, KeyError, TypeError) as e:
         backup = path.with_suffix(".json.broken")
         os.replace(path, backup)           # keep the damaged file instead of overwriting it
-        raise CorruptNotesFile(str(backup)) from e
+        raise CorruptNoteFile(str(backup)) from e
 
 
 def save_note(path, notes) -> None:
