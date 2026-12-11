@@ -1,13 +1,13 @@
 import sys
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QTextEdit, QWidget,
+    QApplication, QMainWindow, QStatusBar, QTextEdit, QWidget,
     QListWidget, QHBoxLayout, QVBoxLayout, QSplitter, QLineEdit,
-    QPushButton, QMessageBox, QListWidgetItem)
-from PySide6.QtCore import QTimer, Qt
+    QPushButton, QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox)
+from PySide6.QtCore import QTimer, Qt, QSettings
 from PySide6 import QtGui
 from note import Note, data_file, now
 from storage import load_note, save_note, CorruptNoteFile
-
+from datetime import datetime
 
 
 class NoteApp(QMainWindow):
@@ -28,6 +28,9 @@ class NoteApp(QMainWindow):
             self.notes = []
             QMessageBox.warning(self, "Note file damaged",
                                 f"Couldn't read your notes.\nThe damaged file was moved to:\n{e}")
+
+        self.status_bar = self.statusBar()
+
         self.new_button = QPushButton("New")
         self.new_button.clicked.connect(self.new_note)
         self.saved_button = QPushButton("Save")
@@ -44,6 +47,8 @@ class NoteApp(QMainWindow):
         self.edit_title.textEdited.connect(self._schedule_autosave)
         self.edit_content = QTextEdit(placeholderText="Content")
         self.edit_content.textChanged.connect(self._schedule_autosave)
+        self.edit_content.textChanged.connect(self._update_status)
+
         top_row = QWidget()
         top_layout = QHBoxLayout(top_row)
         top_layout.addWidget(self.pin_button)
@@ -53,25 +58,31 @@ class NoteApp(QMainWindow):
         top_layout.addWidget(self.delete_button)
         left_column = QWidget()
         left_layout = QVBoxLayout(left_column)
-        splitter = QSplitter()
+        self.splitter = QSplitter()
         self.sidebar = QListWidget()
-        for note in self.notes:
-            item = QListWidgetItem(note.title)
-            item.setData(Qt.UserRole, note.id)
-            self.sidebar.addItem(item)
         left_layout.addWidget(self.search_box)
         left_layout.addWidget(self.sidebar)
         self._refresh_sidebar()
         left_layout.setContentsMargins(0, 0, 0, 0)
-        splitter.addWidget(left_column)
-        splitter.addWidget(self.edit_content)
+        self.splitter.addWidget(left_column)
+        self.splitter.addWidget(self.edit_content)
         container = QWidget()
         v_Layout = QVBoxLayout(container)
         v_Layout.addWidget(top_row)
-        v_Layout.addWidget(splitter, 5)
+        v_Layout.addWidget(self.splitter, 5)
         self.setCentralWidget(container)
         self.sidebar.currentRowChanged.connect(self.on_note_selected)
+        self._build_toolbar()
         self._build_menu()
+        settings = QSettings()
+        geometry = settings.value("geometry")
+        if geometry is not None:
+            self.restoreGeometry(geometry)
+
+        splitter_state = settings.value("splitter")
+        if splitter_state is not None:
+            self.splitter.restoreState(splitter_state)
+
         self._set_editor_enabled(False)
 
     def _build_menu(self):
@@ -114,6 +125,75 @@ class NoteApp(QMainWindow):
         self.about.triggered.connect(self.show_about)
         help_menu.addAction(self.about)
 
+    def _build_toolbar(self):
+        toolbar = QToolBar("Format")
+        self.addToolBar(toolbar)
+
+        self.bold_action = QtGui.QAction("Bold", self)
+        self.bold_action.setShortcut(QtGui.QKeySequence.Bold)
+        self.bold_action.setCheckable(True)
+        self.bold_action.toggled.connect(self._set_bold)
+        toolbar.addAction(self.bold_action)
+
+        self.italic_action =QtGui.QAction("Italic", self)
+        self.italic_action.setShortcut(QtGui.QKeySequence.Italic)
+        self.italic_action.setCheckable(True)
+        self.italic_action.toggled.connect(self.edit_content.setFontItalic)
+        toolbar.addAction(self.italic_action)
+
+        self.underline_action = QtGui.QAction("Underline", self)
+        self.underline_action.setShortcut(QtGui.QKeySequence.Underline)
+        self.underline_action.setCheckable(True)
+        self.underline_action.toggled.connect(self.edit_content.setFontUnderline)
+        toolbar.addAction(self.underline_action)
+
+        self.highlight_action = QtGui.QAction("Highlight", self)
+        self.highlight_action.setShortcut("Ctrl+Shift+H")
+        self.highlight_action.triggered.connect(self._highlight)
+        toolbar.addAction(self.highlight_action)
+
+        self.clear_highlight_action = QtGui.QAction("Clear Highlight", self)
+        self.clear_highlight_action.triggered.connect(self._clear_highlight)
+        toolbar.addAction(self.clear_highlight_action)
+
+        self.font_box = QFontComboBox()
+        self.font_box.currentFontChanged.connect(self._set_font_family)
+        toolbar.addWidget(self.font_box)
+
+        self.size_box = QSpinBox()
+        self.size_box.setRange(8, 72)
+        size = int(self.edit_content.fontPointSize()) or 13
+        self.size_box.setValue(size)
+        self.size_box.setSuffix(" pt")
+        self.size_box.setKeyboardTracking(False)
+        self.size_box.valueChanged.connect(self.edit_content.setFontPointSize)
+        toolbar.addWidget(self.size_box)
+
+    def _sync_toolbar(self, fmt):
+        for widget in (self.bold_action, self.italic_action, self.underline_action, self.font_box, self.size_box):
+            widget.blockSignals(True)
+        self.bold_action.setChecked(fmt.fontWeight() == QFont.Bold)
+        self.italic_action.setChecked(fmt.fontItalic())
+        self.underline_action.setChecked(fmt.fontUnderline())
+        self.font_box.setCurrentFont(fmt.font())
+        self.size_box.setValue(int(fmt.fontPointSize()) or 13)
+        for widget in (self.bold_action, self.italic_action, self.underline_action, self.font_box, self.size_box):
+            widget.blockSignals(False)
+
+    def _set_font_family(self, font):
+        self.edit_content.setFontFamily(font.family())
+        self.edit_content.setFocus()
+
+    def _highlight(self):
+        self.edit_content.setTextBackgroundColor(QtGui.QColor("yellow"))
+        self.edit_content.setTextColor(QtGui.QColor("black"))
+
+    def _clear_highlight(self):
+        self.edit_content.setTextBackgroundColor(Qt.transparent)
+
+    def _set_bold(self, checked):
+        self.edit_content.setFontWeight(QtGui.QFont.Bold if checked else QtGui.QFont.Normal)
+
     def show_about(self):
         QMessageBox.about(self, "About Notep", "Notep is a note-taking app.")
 
@@ -123,15 +203,19 @@ class NoteApp(QMainWindow):
             self.current_id = None
             self.edit_title.clear()
             self.edit_content.clear()
-            self.pin_button.setText("Pin")
+            self.pin_button.setText(None)
             self._set_editor_enabled(False)
+            self._update_status()
             return
         note_id = self.sidebar.item(row).data(Qt.UserRole)
         note = self._note_by_id(note_id)
-
+        self._update_status()
         self.current_id = note.id
         self.edit_title.setText(note.title)
-        self.edit_content.setPlainText(note.content)
+        if note.html:
+            self.edit_content.setHtml(note.html)
+        else :
+            self.edit_content.setPlainText(note.content)
         self._update_pin_button(note)
         self._set_editor_enabled(True)
 
@@ -149,11 +233,16 @@ class NoteApp(QMainWindow):
 
     def closeEvent(self, event):
         self.saved_note()
+        settings = QSettings()
+        settings.setValue("geometry", self.saveGeometry())
+        settings.setValue("Splitter", self.splitter.saveState())
+
         event.accept()
 
     def saved_note(self):
         self.autosave_timer.stop()
         self._commit_editor()
+        self._update_status()
         save_note(self.file, self.notes)
         self._refresh_sidebar()
 
@@ -183,11 +272,13 @@ class NoteApp(QMainWindow):
         if note is None:
             return
         new_title = self.edit_title.text().strip() or "Untitled"
-        new_content = self.edit_content.toPlainText()
-        if new_title != note.title or new_content != note.content:
+        doc = self.edit_content.document()
+        if new_title != note.title or doc.isModified():
             note.title = new_title
-            note.content = new_content
+            note.content =self.edit_content.toPlainText()
+            note.html = self.edit_content.toHtml()
             note.updated = now()
+            doc.setModified(False)
         item = self._item_by_id(note.id)
         if item is not None :
             item.setText(self._display_title(note))
@@ -243,16 +334,29 @@ class NoteApp(QMainWindow):
         self.saved_note()
 
     def _update_pin_button(self, note):
-        text = "Unpin" if note.pinned else "Pin"
+        text = "Unpin" if note and  note.pinned else "Pin"
         self.pin_button.setText(text)
         self.pin_action.setText(text)
+
 
     def _display_title(self, note):
         return f"📌 {note.title}" if note.pinned else note.title
 
+    def _update_status(self):
+        note = self._note_by_id(self.current_id)
+        if note is None :
+            self.status_bar.clearMessage()
+            return
+        words = len(self.edit_content.toPlainText().split())
+        date = datetime.fromisoformat(note.updated).strftime("%d %b %H:%M")
+        self.status_bar.showMessage(f"Count : {words} words \t Edited {date}")
+
+
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setApplicationName("Notep")
+    app.setOrganizationName("Notep")
     window = NoteApp()
     window.show()
     sys.exit(app.exec())
