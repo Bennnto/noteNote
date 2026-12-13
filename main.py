@@ -2,8 +2,8 @@ import sys
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QStatusBar, QTextEdit, QWidget,
     QListWidget, QHBoxLayout, QVBoxLayout, QSplitter, QLineEdit,
-    QPushButton, QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox, )
-from PySide6.QtCore import QTimer, Qt, QSettings
+    QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox )
+from PySide6.QtCore import QTimer, Qt, QSettings, QSize
 from PySide6 import QtGui
 from note import Note, data_file, now
 from storage import load_note, save_note, CorruptNoteFile
@@ -36,14 +36,7 @@ class NoteApp(QMainWindow):
 
         self.status_bar = self.statusBar()
 
-        self.new_button = QPushButton("New")
-        self.new_button.clicked.connect(self.new_note)
-        self.saved_button = QPushButton("Save")
-        self.saved_button.clicked.connect(self.saved_note)
-        self.delete_button = QPushButton("Delete")
-        self.delete_button.clicked.connect(self.delete_note)
-        self.pin_button = QPushButton("Pin")
-        self.pin_button.clicked.connect(self.toggle_pin)
+
         self.search_box = QLineEdit(placeholderText="Search...")
         self.search_box.setClearButtonEnabled(True)
         self.search_box.textChanged.connect(self.filter_note)
@@ -56,11 +49,7 @@ class NoteApp(QMainWindow):
 
         top_row = QWidget()
         top_layout = QHBoxLayout(top_row)
-        top_layout.addWidget(self.pin_button)
         top_layout.addWidget(self.edit_title)
-        top_layout.addWidget(self.saved_button)
-        top_layout.addWidget(self.new_button)
-        top_layout.addWidget(self.delete_button)
         left_column = QWidget()
         left_layout = QVBoxLayout(left_column)
         self.splitter = QSplitter()
@@ -77,8 +66,8 @@ class NoteApp(QMainWindow):
         v_Layout.addWidget(self.splitter, 5)
         self.setCentralWidget(container)
         self.sidebar.currentRowChanged.connect(self.on_note_selected)
-        self._build_toolbar()
         self._build_menu()
+        self._build_toolbar()
         settings = QSettings()
         theme = settings.value("theme", "system")
         if theme not in THEMES:
@@ -149,6 +138,7 @@ class NoteApp(QMainWindow):
         toolbar = QToolBar("Format")
         self.addToolBar(toolbar)
 
+        toolbar.addAction(self.pin_action)
         self.bold_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.FormatTextBold), "Bold", self)
         self.bold_action.setShortcut(QtGui.QKeySequence.Bold)
         self.bold_action.setCheckable(True)
@@ -167,7 +157,16 @@ class NoteApp(QMainWindow):
         self.underline_action.toggled.connect(self.edit_content.setFontUnderline)
         toolbar.addAction(self.underline_action)
 
-        toolbar.addSeparator()
+        self.bullet_list_action = QtGui.QAction("List", self)
+        self.bullet_list_action.setShortcut("Ctrl+Shift+L")
+        self.bullet_list_action.triggered.connect(lambda: self._toggle_list(QtGui.QTextListFormat.Style.ListDisc))
+        toolbar.addAction(self.bullet_list_action)
+
+        self.number_list_action = QtGui.QAction("Number List", self)
+        self.number_list_action.setShortcut("Ctrl+Shift+N")
+        self.number_list_action.triggered.connect(lambda: self._toggle_list(QtGui.QTextListFormat.Style.ListDecimal))
+        toolbar.addAction(self.number_list_action)
+
         self.highlight_action = QtGui.QAction("Highlight", self)
         self.highlight_action.setShortcut("Ctrl+Shift+H")
         self.highlight_action.triggered.connect(self._highlight)
@@ -177,6 +176,7 @@ class NoteApp(QMainWindow):
         self.clear_highlight_action.triggered.connect(self._clear_highlight)
         toolbar.addAction(self.clear_highlight_action)
 
+        toolbar.addSeparator()
         self.font_box = QFontComboBox()
         self.font_box.currentFontChanged.connect(self._set_font_family)
         index = self.font_box.findText("GB18030 Bitmap")
@@ -193,6 +193,25 @@ class NoteApp(QMainWindow):
         self.size_box.valueChanged.connect(self.edit_content.setFontPointSize)
         toolbar.addWidget(self.size_box)
         self.edit_content.currentCharFormatChanged.connect(self._sync_toolbar)
+
+        toolbar.addSeparator()
+        toolbar.addAction(self.new_action)
+        toolbar.addAction(self.delete_action)
+        toolbar.addAction(self.save_action)
+        toolbar.setIconSize(QSize(16, 16))
+
+    def _toggle_list(self, style):
+        cursor = self.edit_content.textCursor()
+        current = cursor.currentList()
+        if current is not None :
+            block = cursor.block()
+            current.remove(block)
+            fmt = cursor.blockFormat()
+            fmt.setIndent(0)
+            cursor.setBlockFormat(fmt)
+        else :
+            cursor.createList(style)
+
 
     def _color_icon(self, color):
         pixmap = QtGui.QPixmap(16, 16)
