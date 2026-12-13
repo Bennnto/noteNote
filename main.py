@@ -2,13 +2,18 @@ import sys
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QStatusBar, QTextEdit, QWidget,
     QListWidget, QHBoxLayout, QVBoxLayout, QSplitter, QLineEdit,
-    QPushButton, QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox)
+    QPushButton, QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox, )
 from PySide6.QtCore import QTimer, Qt, QSettings
 from PySide6 import QtGui
 from note import Note, data_file, now
 from storage import load_note, save_note, CorruptNoteFile
 from datetime import datetime
 
+THEMES = {
+    "system": Qt.ColorScheme.Unknown,
+    "light": Qt.ColorScheme.Light,
+    "dark": Qt.ColorScheme.Dark,
+}
 
 class NoteApp(QMainWindow):
     def __init__(self):
@@ -75,6 +80,10 @@ class NoteApp(QMainWindow):
         self._build_toolbar()
         self._build_menu()
         settings = QSettings()
+        theme = settings.value("theme", "system")
+        if theme not in THEMES:
+            theme = "system"
+        self._apply_theme(theme)
         geometry = settings.value("geometry")
         if geometry is not None:
             self.restoreGeometry(geometry)
@@ -88,13 +97,23 @@ class NoteApp(QMainWindow):
     def _build_menu(self):
         menu_bar = self.menuBar()
         file_menu = menu_bar.addMenu("&File")
+        view_menu = menu_bar.addMenu("&View")
+        self._theme_group = QtGui.QActionGroup(self)
 
-        self.new_action = QtGui.QAction("New Note", self)
+        for key, label in [("system", "System"), ("light", "Light"), ("dark", "Dark")]:
+            action = QtGui.QAction(label, self)
+            action.setCheckable(True)
+            action.setData(key)
+            self._theme_group.addAction(action)
+            view_menu.addAction(action)
+
+        self._theme_group.triggered.connect(self._on_theme_chosen)
+        self.new_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.DocumentNew),"New Note", self)
         self.new_action.setShortcut(QtGui.QKeySequence.New)
         self.new_action.triggered.connect(self.new_note)
         file_menu.addAction(self.new_action)
 
-        self.save_action = QtGui.QAction("Save", self)
+        self.save_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.DocumentSave),"Save", self)
         self.save_action.setShortcut(QtGui.QKeySequence.Save)
         self.save_action.triggered.connect(self.saved_note)
         file_menu.addAction(self.save_action)
@@ -110,12 +129,12 @@ class NoteApp(QMainWindow):
         self.pin_action.triggered.connect(self.toggle_pin)
         file_menu.addAction(self.pin_action)
 
-        self.delete_action = QtGui.QAction("Delete", self)
+        self.delete_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.EditDelete),"Delete", self)
         self.delete_action.setShortcut("Ctrl+Backspace")
         self.delete_action.triggered.connect(self.delete_note)
         file_menu.addAction(self.delete_action)
 
-        self.find_action = QtGui.QAction("Find", self)
+        self.find_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.EditFind),"Find", self)
         self.find_action.setShortcut(QtGui.QKeySequence.Find)
         self.find_action.triggered.connect(self.search_box.setFocus)
         file_menu.addAction(self.find_action)
@@ -125,28 +144,30 @@ class NoteApp(QMainWindow):
         self.about.triggered.connect(self.show_about)
         help_menu.addAction(self.about)
 
+
     def _build_toolbar(self):
         toolbar = QToolBar("Format")
         self.addToolBar(toolbar)
 
-        self.bold_action = QtGui.QAction("Bold", self)
+        self.bold_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.FormatTextBold), "Bold", self)
         self.bold_action.setShortcut(QtGui.QKeySequence.Bold)
         self.bold_action.setCheckable(True)
         self.bold_action.toggled.connect(self._set_bold)
         toolbar.addAction(self.bold_action)
 
-        self.italic_action =QtGui.QAction("Italic", self)
+        self.italic_action =QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.FormatTextItalic),"Italic", self)
         self.italic_action.setShortcut(QtGui.QKeySequence.Italic)
         self.italic_action.setCheckable(True)
         self.italic_action.toggled.connect(self.edit_content.setFontItalic)
         toolbar.addAction(self.italic_action)
 
-        self.underline_action = QtGui.QAction("Underline", self)
+        self.underline_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.FormatTextUnderline),"Underline", self)
         self.underline_action.setShortcut(QtGui.QKeySequence.Underline)
         self.underline_action.setCheckable(True)
         self.underline_action.toggled.connect(self.edit_content.setFontUnderline)
         toolbar.addAction(self.underline_action)
 
+        toolbar.addSeparator()
         self.highlight_action = QtGui.QAction("Highlight", self)
         self.highlight_action.setShortcut("Ctrl+Shift+H")
         self.highlight_action.triggered.connect(self._highlight)
@@ -158,6 +179,9 @@ class NoteApp(QMainWindow):
 
         self.font_box = QFontComboBox()
         self.font_box.currentFontChanged.connect(self._set_font_family)
+        index = self.font_box.findText("GB18030 Bitmap")
+        if index != -1:
+            self.font_box.removeItem(index)
         toolbar.addWidget(self.font_box)
 
         self.size_box = QSpinBox()
@@ -168,11 +192,27 @@ class NoteApp(QMainWindow):
         self.size_box.setKeyboardTracking(False)
         self.size_box.valueChanged.connect(self.edit_content.setFontPointSize)
         toolbar.addWidget(self.size_box)
+        self.edit_content.currentCharFormatChanged.connect(self._sync_toolbar)
+
+    def _color_icon(self, color):
+        pixmap = QtGui.QPixmap(16, 16)
+        pixmap.fill(QtGui.QColor(color))
+        return QtGui.QIcon(pixmap)
+
+    def _on_theme_chosen(self, action):
+        key = action.data()
+        self._apply_theme(key)
+        QSettings().setValue("theme", key)
+
+    def _apply_theme(self, key):
+        QApplication.styleHints().setColorScheme(THEMES[key])
+        for action in self._theme_group.actions():
+            action.setChecked(action.data() == key)
 
     def _sync_toolbar(self, fmt):
         for widget in (self.bold_action, self.italic_action, self.underline_action, self.font_box, self.size_box):
             widget.blockSignals(True)
-        self.bold_action.setChecked(fmt.fontWeight() == QFont.Bold)
+        self.bold_action.setChecked(fmt.fontWeight() == QtGui.QFont.Bold)
         self.italic_action.setChecked(fmt.fontItalic())
         self.underline_action.setChecked(fmt.fontUnderline())
         self.font_box.setCurrentFont(fmt.font())
@@ -203,7 +243,7 @@ class NoteApp(QMainWindow):
             self.current_id = None
             self.edit_title.clear()
             self.edit_content.clear()
-            self.pin_button.setText(None)
+            self._update_pin_button(None)
             self._set_editor_enabled(False)
             self._update_status()
             return
@@ -335,7 +375,7 @@ class NoteApp(QMainWindow):
 
     def _update_pin_button(self, note):
         text = "Unpin" if note and  note.pinned else "Pin"
-        self.pin_button.setText(text)
+        self.pin_action.setText(text)
         self.pin_action.setText(text)
 
 

@@ -1,9 +1,12 @@
 import os
+from sqlite3.dbapi2 import DateFromTicks
 import main
 import json
 from note import Note
 from storage import save_note, load_note
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt, QSettings
+from PySide6.QtGui import QStyleHints
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
@@ -21,7 +24,7 @@ def test_window_pin_save_clean_title(tmp_path, monkeypatch):
     w, path = make_window(tmp_path, monkeypatch)
     w.sidebar.setCurrentRow(0)
     w.toggle_pin()
-    assert w.pin_button.text() == "Unpin"
+    assert w.pin_action.text() == "Unpin"
 
     w.sidebar.setCurrentRow(1)
     w.toggle_pin()
@@ -35,3 +38,14 @@ def test_select_note_enableds_editor_and_status(tmp_path, monkeypatch):
     w.sidebar.setCurrentRow(0)
     assert w.edit_content.isEnabled()
     assert "3 words" in w.status_bar.currentMessage()
+
+def test_theme_switch(tmp_path, monkeypatch):
+    monkeypatch.setattr(QSettings, "setValue", lambda self, key, value: None)
+    requested =[]
+    monkeypatch.setattr(QStyleHints, "setColorScheme", lambda self, scheme: requested.append(scheme))
+    w, path = make_window(tmp_path, monkeypatch)
+    dark = next(a for a in w._theme_group.actions() if a.data() == "dark")
+    dark.trigger()
+    assert requested[-1] == Qt.ColorScheme.Dark
+    assert dark.isChecked()
+    monkeypatch.setattr(QSettings, "setValue", lambda self, key, value: None)
