@@ -157,23 +157,16 @@ class NoteApp(QMainWindow):
         self.underline_action.toggled.connect(self.edit_content.setFontUnderline)
         toolbar.addAction(self.underline_action)
 
-        self.bullet_list_action = QtGui.QAction("List", self)
+        self.bullet_list_action = QtGui.QAction("•", self)
         self.bullet_list_action.setShortcut("Ctrl+Shift+L")
         self.bullet_list_action.triggered.connect(lambda: self._toggle_list(QtGui.QTextListFormat.Style.ListDisc))
         toolbar.addAction(self.bullet_list_action)
 
-        self.number_list_action = QtGui.QAction("Number List", self)
+        self.number_list_action = QtGui.QAction("1.", self)
         self.number_list_action.setShortcut("Ctrl+Shift+N")
         self.number_list_action.triggered.connect(lambda: self._toggle_list(QtGui.QTextListFormat.Style.ListDecimal))
         toolbar.addAction(self.number_list_action)
 
-        self.highlight_action = QtGui.QAction("Highlight", self)
-        self.highlight_action.setShortcut("Ctrl+Shift+H")
-        toolbar.addAction(self.highlight_action)
-
-        self.clear_highlight_action = QtGui.QAction("Clear Highlight", self)
-        self.clear_highlight_action.triggered.connect(self._clear_highlight)
-        toolbar.addAction(self.clear_highlight_action)
 
         toolbar.addSeparator()
         self.font_box = QFontComboBox()
@@ -188,9 +181,14 @@ class NoteApp(QMainWindow):
         self.highlight_box.addItem("Green", "#C5E1A5")
         self.highlight_box.addItem("Pink", "#F8BBD0")
         self.highlight_box.addItem("Blue", "#B3E5FC")
+        self.highlight_box.addItem("Clear", None)
         self.highlight_box.setCurrentIndex(0)
         self.highlight_box.activated.connect(self._on_highlight_picked)
         toolbar.addWidget(self.highlight_box)
+
+        self.clear_highlight_action = QtGui.QAction("Clear Highlight", self)
+        self.clear_highlight_action.triggered.connect(self._clear_highlight)
+        toolbar.addAction(self.clear_highlight_action)
 
         self.size_box = QSpinBox()
         self.size_box.setRange(8, 72)
@@ -256,11 +254,25 @@ class NoteApp(QMainWindow):
         self.edit_content.setFocus()
 
     def _highlight(self, color):
+        if color is None:
+            self._clear_highlight()
+            return
         self.edit_content.setTextBackgroundColor(QtGui.QColor(color))
         self.edit_content.setTextColor(QtGui.QColor("black"))
 
     def _clear_highlight(self):
-        self.edit_content.setTextBackgroundColor(Qt.transparent)
+        sel = self.edit_content.textCursor()
+        start = sel.selectionStart()
+        end = sel.selectionEnd()
+
+        for i in range(start, end):
+            one = QtGui.QTextCursor(self.edit_content.document())
+            one.setPosition(i)
+            one.setPosition(i + 1, QtGui.QTextCursor.MoveMode.KeepAnchor)
+            fmt = one.charFormat()
+            fmt.clearBackground()
+            fmt.clearForeground()
+            one.setCharFormat(fmt)
 
     def _set_bold(self, checked):
         self.edit_content.setFontWeight(QtGui.QFont.Bold if checked else QtGui.QFont.Normal)

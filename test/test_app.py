@@ -58,4 +58,14 @@ def test_highlight_pick(tmp_path, monkeypatch):
     cursor.select(QTextCursor.SelectionType.Document)
     w.edit_content.setTextCursor(cursor)
     w.highlight_box.activated.emit(1)
-    assert w.edit_content.currentCharFormat().background().color().name() == "#000000"
+    assert w.edit_content.currentCharFormat().background().color().name() == "#c5e1a5"
+
+def test_hightlight_clear(tmp_path, monkeypatch):
+    w, path = make_window(tmp_path, monkeypatch)
+    w.sidebar.setCurrentRow(0)
+    w.edit_content.setPlainText("milk eggs bread")
+    cursor = w.edit_content.textCursor()
+    cursor.select(QTextCursor.SelectionType.Document)
+    w.edit_content.setTextCursor(cursor)
+    w.highlight_box.activated.emit(w.highlight_box.findText("Clear"))
+    assert w.edit_content.currentCharFormat().background().style() == Qt.BrushStyle.NoBrush
