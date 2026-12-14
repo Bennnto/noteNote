@@ -1,7 +1,5 @@
 import os
-from sqlite3.dbapi2 import DateFromTicks
 import main
-import json
 from note import Note
 from storage import save_note, load_note
 from PySide6.QtWidgets import QApplication
@@ -60,7 +58,7 @@ def test_highlight_pick(tmp_path, monkeypatch):
     w.highlight_box.activated.emit(1)
     assert w.edit_content.currentCharFormat().background().color().name() == "#c5e1a5"
 
-def test_hightlight_clear(tmp_path, monkeypatch):
+def test_highlight_clear(tmp_path, monkeypatch):
     w, path = make_window(tmp_path, monkeypatch)
     w.sidebar.setCurrentRow(0)
     w.edit_content.setPlainText("milk eggs bread")
