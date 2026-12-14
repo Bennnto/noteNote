@@ -15,6 +15,13 @@ THEMES = {
     "dark": Qt.ColorScheme.Dark,
 }
 
+HEADING_SIZE =  {
+    0 : 13,
+    1 : 24,
+    2 : 20,
+    3 : 16,
+}
+
 class NoteApp(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -138,6 +145,15 @@ class NoteApp(QMainWindow):
         toolbar = QToolBar("Format")
         self.addToolBar(toolbar)
 
+        self.heading_box = QSpinBox()
+        self.heading_box.setRange(0, 3)
+        self.heading_box.setValue(0)
+        self.heading_box.setPrefix("H ")
+        self.heading_box.setKeyboardTracking(False)
+        self.heading_box.valueChanged.connect(self._heading)
+        toolbar.addWidget(self.heading_box)
+        toolbar.addSeparator()
+
         toolbar.addAction(self.pin_action)
         self.bold_action = QtGui.QAction(QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.FormatTextBold), "Bold", self)
         self.bold_action.setShortcut(QtGui.QKeySequence.Bold)
@@ -185,10 +201,7 @@ class NoteApp(QMainWindow):
         self.highlight_box.setCurrentIndex(0)
         self.highlight_box.activated.connect(self._on_highlight_picked)
         toolbar.addWidget(self.highlight_box)
-
-        self.clear_highlight_action = QtGui.QAction("Clear Highlight", self)
-        self.clear_highlight_action.triggered.connect(self._clear_highlight)
-        toolbar.addAction(self.clear_highlight_action)
+        toolbar.addSeparator()
 
         self.size_box = QSpinBox()
         self.size_box.setRange(8, 72)
@@ -218,6 +231,17 @@ class NoteApp(QMainWindow):
         else :
             cursor.createList(style)
 
+    def _heading(self, level):
+        cursor = self.edit_content.textCursor()
+        fmt = cursor.blockFormat()
+        fmt.setHeadingLevel(level)
+        cursor.setBlockFormat(fmt)
+
+        cursor.select(QtGui.QTextCursor.SelectionType.BlockUnderCursor)
+        chr_fmt = QtGui.QTextCharFormat()
+        chr_fmt.setFontPointSize(HEADING_SIZE[level])
+        chr_fmt.setFontWeight(QtGui.QFont.Weight.Bold if level > 0 else QtGui.QFont.Weight.Normal)
+        cursor.mergeCharFormat(chr_fmt)
 
     def _on_highlight_picked(self, index):
         color = self.highlight_box.itemData(index)

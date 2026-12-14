@@ -68,3 +68,14 @@ def test_highlight_clear(tmp_path, monkeypatch):
     w.highlight_box.activated.emit(0)
     w.highlight_box.activated.emit(w.highlight_box.findText("Clear"))
     assert w.edit_content.currentCharFormat().background().style() == Qt.BrushStyle.NoBrush
+
+def test_heading_format(tmp_path, monkeypatch):
+    w, path = make_window(tmp_path, monkeypatch)
+    w.sidebar.setCurrentRow(0)
+    w.edit_content.setPlainText("Hello Welcome")
+    cursor = w.edit_content.textCursor()
+    cursor.select(QTextCursor.SelectionType.Document)
+    w.edit_content.setTextCursor(cursor)
+    w.heading_box.setValue(1)
+    assert cursor.blockFormat().headingLevel() == 1
+    assert cursor.charFormat().fontPointSize() == 24
