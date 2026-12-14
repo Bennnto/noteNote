@@ -67,5 +67,6 @@ def test_hightlight_clear(tmp_path, monkeypatch):
     cursor = w.edit_content.textCursor()
     cursor.select(QTextCursor.SelectionType.Document)
     w.edit_content.setTextCursor(cursor)
+    w.highlight_box.activated.emit(0)
     w.highlight_box.activated.emit(w.highlight_box.findText("Clear"))
     assert w.edit_content.currentCharFormat().background().style() == Qt.BrushStyle.NoBrush
