@@ -6,7 +6,7 @@ from note import Note
 from storage import save_note, load_note
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QSettings
-from PySide6.QtGui import QStyleHints
+from PySide6.QtGui import QStyleHints, QTextCursor
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
@@ -49,3 +49,13 @@ def test_theme_switch(tmp_path, monkeypatch):
     assert requested[-1] == Qt.ColorScheme.Dark
     assert dark.isChecked()
     monkeypatch.setattr(QSettings, "setValue", lambda self, key, value: None)
+
+def test_highlight_pick(tmp_path, monkeypatch):
+    w, path = make_window(tmp_path, monkeypatch)
+    w.sidebar.setCurrentRow(0)
+    w.edit_content.setPlainText("milk eggs bread")
+    cursor = w.edit_content.textCursor()
+    cursor.select(QTextCursor.SelectionType.Document)
+    w.edit_content.setTextCursor(cursor)
+    w.highlight_box.activated.emit(1)
+    assert w.edit_content.currentCharFormat().background().color().name() == "#000000"

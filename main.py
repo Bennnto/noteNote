@@ -2,7 +2,7 @@ import sys
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QStatusBar, QTextEdit, QWidget,
     QListWidget, QHBoxLayout, QVBoxLayout, QSplitter, QLineEdit,
-    QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox )
+    QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox, QComboBox)
 from PySide6.QtCore import QTimer, Qt, QSettings, QSize
 from PySide6 import QtGui
 from note import Note, data_file, now
@@ -169,7 +169,6 @@ class NoteApp(QMainWindow):
 
         self.highlight_action = QtGui.QAction("Highlight", self)
         self.highlight_action.setShortcut("Ctrl+Shift+H")
-        self.highlight_action.triggered.connect(self._highlight)
         toolbar.addAction(self.highlight_action)
 
         self.clear_highlight_action = QtGui.QAction("Clear Highlight", self)
@@ -183,6 +182,15 @@ class NoteApp(QMainWindow):
         if index != -1:
             self.font_box.removeItem(index)
         toolbar.addWidget(self.font_box)
+
+        self.highlight_box = QComboBox()
+        self.highlight_box.addItem("Yellow", "#FFF59D")
+        self.highlight_box.addItem("Green", "#C5E1A5")
+        self.highlight_box.addItem("Pink", "#F8BBD0")
+        self.highlight_box.addItem("Blue", "#B3E5FC")
+        self.highlight_box.setCurrentIndex(0)
+        self.highlight_box.activated.connect(self._on_highlight_picked)
+        toolbar.addWidget(self.highlight_box)
 
         self.size_box = QSpinBox()
         self.size_box.setRange(8, 72)
@@ -212,6 +220,10 @@ class NoteApp(QMainWindow):
         else :
             cursor.createList(style)
 
+
+    def _on_highlight_picked(self, index):
+        color = self.highlight_box.itemData(index)
+        self._highlight(color)
 
     def _color_icon(self, color):
         pixmap = QtGui.QPixmap(16, 16)
@@ -243,8 +255,8 @@ class NoteApp(QMainWindow):
         self.edit_content.setFontFamily(font.family())
         self.edit_content.setFocus()
 
-    def _highlight(self):
-        self.edit_content.setTextBackgroundColor(QtGui.QColor("yellow"))
+    def _highlight(self, color):
+        self.edit_content.setTextBackgroundColor(QtGui.QColor(color))
         self.edit_content.setTextColor(QtGui.QColor("black"))
 
     def _clear_highlight(self):
@@ -294,7 +306,7 @@ class NoteApp(QMainWindow):
         self.saved_note()
         settings = QSettings()
         settings.setValue("geometry", self.saveGeometry())
-        settings.setValue("Splitter", self.splitter.saveState())
+        settings.setValue("splitter", self.splitter.saveState())
 
         event.accept()
 
@@ -394,7 +406,6 @@ class NoteApp(QMainWindow):
 
     def _update_pin_button(self, note):
         text = "Unpin" if note and  note.pinned else "Pin"
-        self.pin_action.setText(text)
         self.pin_action.setText(text)
 
 
