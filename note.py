@@ -11,6 +11,15 @@ def data_file() -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     return folder / "notes.json"
 
+
+def _title_from(text):
+    lines = text.splitlines()
+    for line in lines:
+        line = line.strip()
+        if line:
+            return line
+    return "Untitled"
+
 class Note:
     def __init__(self, title, content, id=None, created=None, updated=None, pinned=False, html=None) :
         self.id = id or uuid.uuid4().hex

@@ -79,3 +79,11 @@ def test_heading_format(tmp_path, monkeypatch):
     w.heading_box.setValue(1)
     assert cursor.blockFormat().headingLevel() == 1
     assert cursor.charFormat().fontPointSize() == 24
+
+def test_toggle_sidebar(tmp_path, monkeypatch):
+    w, path = make_window(tmp_path, monkeypatch)
+    w.show()
+    w.sidebar_action.trigger()
+    assert w.left_column.isVisible()
+    w.sidebar_action.trigger()
+    assert not w.left_column.isVisible()

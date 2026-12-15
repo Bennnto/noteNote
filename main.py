@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QListWidgetItem, QToolBar, QFontComboBox, QSpinBox, QComboBox)
 from PySide6.QtCore import QTimer, Qt, QSettings, QSize
 from PySide6 import QtGui
-from note import Note, data_file, now
+from note import Note, data_file, now, _title_from
 from storage import load_note, save_note, CorruptNoteFile
 from datetime import datetime
 
@@ -47,30 +47,28 @@ class NoteApp(QMainWindow):
         self.search_box = QLineEdit(placeholderText="Search...")
         self.search_box.setClearButtonEnabled(True)
         self.search_box.textChanged.connect(self.filter_note)
-        self.edit_title =QLineEdit(placeholderText="Title")
-        self.edit_title.textEdited.connect(self._on_title_edited)
-        self.edit_title.textEdited.connect(self._schedule_autosave)
         self.edit_content = QTextEdit(placeholderText="Content")
         self.edit_content.textChanged.connect(self._schedule_autosave)
         self.edit_content.textChanged.connect(self._update_status)
+        self.edit_content.Shape.NoFrame
 
-        top_row = QWidget()
-        top_layout = QHBoxLayout(top_row)
-        top_layout.addWidget(self.edit_title)
-        left_column = QWidget()
-        left_layout = QVBoxLayout(left_column)
+        self.left_column = QWidget()
+        left_layout = QVBoxLayout(self.left_column)
         self.splitter = QSplitter()
         self.sidebar = QListWidget()
+        self.sidebar.Shape.NoFrame
         left_layout.addWidget(self.search_box)
         left_layout.addWidget(self.sidebar)
         self._refresh_sidebar()
         left_layout.setContentsMargins(0, 0, 0, 0)
-        self.splitter.addWidget(left_column)
+        left_layout.setSpacing(0)
+        self.splitter.addWidget(self.left_column)
         self.splitter.addWidget(self.edit_content)
+        self.splitter.setHandleWidth(1)
         container = QWidget()
         v_Layout = QVBoxLayout(container)
-        v_Layout.addWidget(top_row)
         v_Layout.addWidget(self.splitter, 5)
+        v_Layout.setSpacing(0)
         self.setCentralWidget(container)
         self.sidebar.currentRowChanged.connect(self.on_note_selected)
         self._build_menu()
@@ -87,7 +85,6 @@ class NoteApp(QMainWindow):
         splitter_state = settings.value("splitter")
         if splitter_state is not None:
             self.splitter.restoreState(splitter_state)
-
         self._set_editor_enabled(False)
 
     def _build_menu(self):
@@ -134,6 +131,12 @@ class NoteApp(QMainWindow):
         self.find_action.setShortcut(QtGui.QKeySequence.Find)
         self.find_action.triggered.connect(self.search_box.setFocus)
         file_menu.addAction(self.find_action)
+
+        self.sidebar_action = QtGui.QAction("Show/Hide Sidebar", self)
+        self.sidebar_action.setShortcut("Ctrl+Alt+S")
+        self.sidebar_action.setCheckable(True)
+        self.sidebar_action.toggled.connect(self.left_column.setVisible)
+        view_menu.addAction(self.sidebar_action)
 
         help_menu = menu_bar.addMenu("&Help")
         self.about = QtGui.QAction("About", self)
@@ -231,6 +234,11 @@ class NoteApp(QMainWindow):
         else :
             cursor.createList(style)
 
+    def _toggle_sidebar(self, checked):
+        self.left_column.setVisible(checked)
+
+
+
     def _heading(self, level):
         cursor = self.edit_content.textCursor()
         fmt = cursor.blockFormat()
@@ -263,14 +271,17 @@ class NoteApp(QMainWindow):
             action.setChecked(action.data() == key)
 
     def _sync_toolbar(self, fmt):
-        for widget in (self.bold_action, self.italic_action, self.underline_action, self.font_box, self.size_box):
+        for widget in (self.bold_action, self.italic_action, self.underline_action, self.font_box, self.size_box, self.heading_box):
             widget.blockSignals(True)
+
         self.bold_action.setChecked(fmt.fontWeight() == QtGui.QFont.Bold)
         self.italic_action.setChecked(fmt.fontItalic())
         self.underline_action.setChecked(fmt.fontUnderline())
         self.font_box.setCurrentFont(fmt.font())
         self.size_box.setValue(int(fmt.fontPointSize()) or 13)
-        for widget in (self.bold_action, self.italic_action, self.underline_action, self.font_box, self.size_box):
+        level = self.edit_content.textCursor().blockFormat().headingLevel()
+        self.heading_box.setValue(level)
+        for widget in (self.bold_action, self.italic_action, self.underline_action, self.font_box, self.size_box, self.heading_box):
             widget.blockSignals(False)
 
     def _set_font_family(self, font):
@@ -318,7 +329,6 @@ class NoteApp(QMainWindow):
         note = self._note_by_id(note_id)
         self._update_status()
         self.current_id = note.id
-        self.edit_title.setText(note.title)
         if note.html:
             self.edit_content.setHtml(note.html)
         else :
@@ -359,8 +369,6 @@ class NoteApp(QMainWindow):
         self.notes.append(note)
         self._refresh_sidebar()
         self.sidebar.setCurrentItem(self._item_by_id(note.id))
-        self.edit_title.setFocus()
-        self.edit_title.selectAll()
 
     def delete_note(self):
         note = self._note_by_id(self.current_id)
@@ -378,7 +386,7 @@ class NoteApp(QMainWindow):
         note = self._note_by_id(self.current_id)
         if note is None:
             return
-        new_title = self.edit_title.text().strip() or "Untitled"
+        new_title = _title_from(self.edit_content.toPlainText())
         doc = self.edit_content.document()
         if new_title != note.title or doc.isModified():
             note.title = new_title
@@ -393,7 +401,6 @@ class NoteApp(QMainWindow):
     def _set_editor_enabled(self, enabled: bool):
         self.pin_action.setEnabled(enabled)
         self.delete_action.setEnabled(enabled)
-        self.edit_title.setEnabled(enabled)
         self.edit_content.setEnabled(enabled)
 
     def _schedule_autosave(self):
@@ -457,12 +464,11 @@ class NoteApp(QMainWindow):
         date = datetime.fromisoformat(note.updated).strftime("%d %b %H:%M")
         self.status_bar.showMessage(f"Count : {words} words \t Edited {date}")
 
-
-
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setApplicationName("Notep")
     app.setOrganizationName("Notep")
     window = NoteApp()
+    window.setUnifiedTitleAndToolBarOnMac(True)
     window.show()
     sys.exit(app.exec())

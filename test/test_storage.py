@@ -1,7 +1,7 @@
 import json
 import pytest
 from storage import load_note, save_note, CorruptNoteFile
-from note import Note, now
+from note import Note, now, _title_from
 from pathlib import Path
 
 
@@ -65,3 +65,9 @@ def test_pinned_title_has_no_pin_emoji(tmp_path):
     note = loaded[0]
     assert note.title == "Emoji"
     assert note.pinned == True
+
+def test_title_from():
+    assert _title_from("") == "Untitled"
+    assert _title_from("   Hello   ") == "Hello"
+    assert _title_from("\n \n \n") == "Untitled"
+    assert _title_from("\n\nShipping\n Date") == "Shipping"
